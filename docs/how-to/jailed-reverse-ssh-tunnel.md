@@ -1,4 +1,5 @@
 ---
+layout: default
 title: Jailed reverse SSH tunnel
 ---
 
@@ -11,6 +12,35 @@ title: Jailed reverse SSH tunnel
 - **Normal admin access from A to B** rides through the forwarded port, using your regular account/key on B — entirely separate from the jailed tunnel user.
 
 Assumption: B is not directly reachable from A, which is the usual reason to reverse-tunnel in the first place. If B is actually reachable directly, you don't need step 5's tunnel hop.
+
+## Overview
+
+```mermaid
+flowchart LR
+    subgraph B["Server B (behind NAT / firewall)"]
+        Bsshd["sshd :22"]
+        autossh["autossh / revtun.service"]
+    end
+    subgraph A["Server A (public SSH reachable)"]
+        Asshd["sshd :22"]
+        revtun["jailed user 'revtun'<br/>nologin shell"]
+        listener["127.0.0.1:2222<br/>(reverse-forwarded)"]
+        admin["You, on A"]
+    end
+
+    autossh -- "1. ssh -N -R 127.0.0.1:2222:localhost:22<br/>(outbound only, key-restricted)" --> Asshd
+    Asshd --- revtun
+    revtun -. "opens & holds" .-> listener
+    admin -- "2. ssh -p 2222 your_user@localhost<br/>(your normal account/key on B)" --> listener
+    listener == "tunneled TCP" ==> Bsshd
+
+    classDef jail fill:#fde8e8,stroke:#e02424;
+    classDef tunnel fill:#e8f0fe,stroke:#0366d6;
+    class revtun,autossh jail;
+    class listener tunnel;
+```
+
+The red path is the locked-down tunnel user; the blue port is the loopback-only listener your real admin session rides through.
 
 ## 1. Create the jailed user on A
 
